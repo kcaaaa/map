@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>地铁空间定位系统演示</title>
+  <link rel="stylesheet" href="https://unpkg.com/element-ui/lib/theme-chalk/index.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="page-bg">
+  <div id="app">
+    <div class="app-shell" :class="{ 'login-active': showLogin }">
+      <div class="login-mask" v-if="showLogin">
+        <el-card class="login-card" shadow="never">
+          <div class="login-head">
+            <i class="fa-solid fa-subway"></i>
+            <h2>地铁空间定位系统</h2>
+            <p class="muted">演示版 / 模拟登录</p>
+          </div>
+          <el-form :model="loginForm" size="medium" ref="loginForm">
+            <el-form-item prop="account">
+              <el-input v-model="loginForm.account" placeholder="用户名：admin" prefix-icon="el-icon-user-solid"></el-input>
+            </el-form-item>
+            <el-form-item prop="password">
+              <el-input type="password" v-model="loginForm.password" placeholder="密码：123456" prefix-icon="el-icon-lock"></el-input>
+            </el-form-item>
+            <el-button type="primary" class="full-width" @click="handleLogin" :loading="loginLoading">登录</el-button>
+          </el-form>
+          <p class="login-tip">提示：使用 admin / 123456 模拟登录</p>
+        </el-card>
+      </div>
+
+      <div class="layout" v-else>
+        <el-container>
+          <el-aside width="220px" class="sidebar">
+            <div class="brand">
+              <i class="fa-solid fa-location-crosshairs"></i>
+              <span>地铁空间定位</span>
+            </div>
+            <el-menu
+              v-model="activeModule"
+              :default-active="activeModule"
+              class="menu"
+              background-color="transparent"
+              text-color="#c8d8ff"
+              active-text-color="#ffffff"
+              @select="handleMenuSelect"
+            >
+              <el-menu-item index="采集点监控">采集点监控</el-menu-item>
+              <el-menu-item index="地图构建">地图构建</el-menu-item>
+              <el-menu-item index="地图资产">地图资产</el-menu-item>
+              <el-menu-item index="空间分析">空间分析</el-menu-item>
+              <el-menu-item index="定位服务">定位服务</el-menu-item>
+              <el-submenu index="系统管理">
+                <template #title>系统管理</template>
+                <el-menu-item index="用户管理">用户管理</el-menu-item>
+                <el-menu-item index="角色管理">角色管理</el-menu-item>
+                <el-menu-item index="菜单管理">菜单管理</el-menu-item>
+                <el-menu-item index="日志管理">日志管理</el-menu-item>
+              </el-submenu>
+            </el-menu>
+          </el-aside>
+          <el-container>
+            <el-header class="top-bar">
+              <div class="breadcrumb">
+                <i class="fa-solid fa-location-dot"></i>
+                <span>{{ activeModule }}</span>
+              </div>
+              <div class="top-actions">
+                <el-button type="text" icon="el-icon-bell" circle></el-button>
+                <el-dropdown @command="togglePersonal">
+                  <span class="el-dropdown-link">
+                    <i class="fa-solid fa-user-circle"></i>
+                    {{ profile.nickname }}
+                    <i class="el-icon-arrow-down el-icon--right"></i>
+                  </span>
+                  <el-dropdown-menu slot="dropdown">
+                    <el-dropdown-item command="profile">个人中心</el-dropdown-item>
+                    <el-dropdown-item command="logout">退出</el-dropdown-item>
+                  </el-dropdown-menu>
+                </el-dropdown>
+              </div>
+            </el-header>
+            <el-main class="content-area">
+              <!-- Modules -->
+              <div v-if="activeModule === '采集点监控'">
+                <div class="modules-grid">
+                  <el-card class="metric-card" v-for="metric in metrics" :key="metric.label">
+                    <div class="card-title">{{ metric.label }}</div>
+                    <div class="card-value">
+                      <span>{{ metric.value }}</span>
+                      <span class="suffix">{{ metric.suffix }}</span>
+                    </div>
+                    <div class="card-extra">{{ metric.description }}</div>
+                  </el-card>
+                </div>
+                <div class="card-panel">
+                  <div class="panel-header">
+                    <span>采集点分页表格</span>
+                    <el-button size="mini" type="primary" @click="toggleFilter">筛选</el-button>
+                  </div>
+                  <el-table :data="tableData" stripe highlight-current-row size="mini" style="width: 100%">
+                    <el-table-column prop="id" label="设备ID" width="110"></el-table-column>
+                    <el-table-column prop="name" label="名称" width="180"></el-table-column>
+                    <el-table-column prop="type" label="类型"></el-table-column>
+                    <el-table-column label="状态" width="120">
+                      <template #default="{ row }">
+                        <span class="status">
+                          <span class="dot" :class="row.status"></span>
+                          {{ row.statusText }}
+                        </span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="rate" label="接收速率"></el-table-column>
+                    <el-table-column prop="cpu" label="CPU/内存" width="160"></el-table-column>
+                  </el-table>
+                  <div class="realtime-flow">
+                    <div class="flow-header">
+                      <i class="fa-solid fa-waves"></i>
+                      实时数据流 (模拟)
+                    </div>
+                    <div class="flow-list">
+                      <transition-group name="flow" tag="div">
+                        <div class="flow-row" v-for="row in realtimeRows" :key="row.id">
+                          <span>{{ row.time }}</span>
+                          <span>{{ row.device }}</span>
+                          <span>{{ row.info }}</span>
+                        </div>
+                      </transition-group>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div v-else-if="activeModule === '地图构建'">
+                <div class="map-stats-row">
+                  <el-card class="map-stat" v-for="stat in mapStats" :key="stat.label">
+                    <div class="map-stat-label">{{ stat.label }}</div>
+                    <div class="map-stat-value">{{ stat.value }}</div>
+                    <div class="map-stat-detail">{{ stat.detail }}</div>
+                  </el-card>
+                </div>
+                <el-card class="map-card">
+                  <div class="map-controls">
+                    <el-button @click="changeMapMode('2D')" :type="mapMode === '2D' ? 'primary' : 'text'">2D</el-button>
+                    <el-button @click="changeMapMode('3D')" :type="mapMode === '3D' ? 'primary' : 'text'">3D</el-button>
+                    <el-button type="text" icon="el-icon-menu" @click="toggleLayerDrawer"></el-button>
+                    <span class="mode-tip">{{ mapMode }} 模式</span>
+                  </div>
+                  <div class="map-canvas" :class="{ 'fading': mapFading }">
+                    <div class="map-overlay">
+                      <p>{{ mapMode }} 模拟视图</p>
+                      <div class="map-layers">
+                        <div
+                          v-for="layer in mapLayers"
+                          :key="layer.name"
+                          class="layer-chip"
+                          :class="{'active': layer.visible}"
+                          @click="toggleLayer(layer)"
+                        >
+                          {{ layer.name }}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </el-card>
+                <div class="map-table-card">
+                  <div class="panel-header">
+                    <span>地图资产列表</span>
+                    <el-button size="mini" type="primary" @click="openAssetDialog()">新增地图</el-button>
+                  </div>
+                  <el-table :data="mapAssetList" size="mini">
+                    <el-table-column prop="name" label="地图名称"></el-table-column>
+                    <el-table-column prop="station" label="所属站点"></el-table-column>
+                    <el-table-column prop="version" label="版本"></el-table-column>
+                    <el-table-column prop="status" label="状态"></el-table-column>
+                  </el-table>
+                </div>
+                <div class="map-table-card">
+                  <div class="panel-header">
+                    <span>操作流水（图层切换）</span>
+                  </div>
+                  <el-table :data="mapLayerTimeline" size="mini">
+                    <el-table-column prop="time" label="时间"></el-table-column>
+                    <el-table-column prop="action" label="动作"></el-table-column>
+                    <el-table-column prop="detail" label="细节"></el-table-column>
+                    <el-table-column prop="status" label="结果"></el-table-column>
+                  </el-table>
+                </div>
+                <el-drawer title="图层管理" :visible.sync="layerDrawer" :with-header="false" direction="rtl">
+                  <el-checkbox-group v-model="activeLayers">
+                    <el-checkbox v-for="layer in mapLayers" :key="layer.name" :label="layer.name">{{ layer.name }}</el-checkbox>
+                  </el-checkbox-group>
+                </el-drawer>
+              </div>
+
+              <div v-else-if="activeModule === '地图资产'">
+                <div class="card-panel">
+                  <div class="panel-header">
+                    <span>地图资产管理</span>
+                    <div>
+                      <el-button size="mini" @click="openAssetDialog()">新增地图</el-button>
+                      <el-button size="mini" type="primary" @click="simulatePublish()">发布演示</el-button>
+                    </div>
+                  </div>
+                  <div class="asset-grid">
+                    <el-card class="asset-card" v-for="asset in assets" :key="asset.id">
+                      <div class="asset-name">{{ asset.name }}</div>
+                      <div class="asset-meta">
+                        <span>站点 {{ asset.station }}</span>
+                        <el-tag :type="asset.state === '已发布' ? 'success' : 'info'">{{ asset.state }}</el-tag>
+                      </div>
+                      <div class="asset-footer">
+                        <el-button type="text" size="mini" @click="openAssetDialog(asset)">编辑</el-button>
+                        <el-button type="text" size="mini" @click="confirmDelete(asset)">删除</el-button>
+                        <el-button type="text" size="mini" @click="startPublish(asset)">发布</el-button>
+                      </div>
+                    </el-card>
+                  </div>
+                </div>
+                <el-dialog title="新增地图" :visible.sync="assetDialog.visible">
+                  <el-form :model="assetDialog.form" label-width="100px">
+                    <el-form-item label="地图名称">
+                      <el-input v-model="assetDialog.form.name"></el-input>
+                    </el-form-item>
+                    <el-form-item label="所属站点">
+                      <el-input v-model="assetDialog.form.station"></el-input>
+                    </el-form-item>
+                    <el-form-item label="版本">
+                      <el-input v-model="assetDialog.form.version"></el-input>
+                    </el-form-item>
+                    <el-form-item label="状态">
+                      <el-select v-model="assetDialog.form.state">
+                        <el-option label="草稿" value="草稿"></el-option>
+                        <el-option label="已发布" value="已发布"></el-option>
+                      </el-select>
+                    </el-form-item>
+                  </el-form>
+                  <span slot="footer" class="dialog-footer">
+                    <el-button @click="assetDialog.visible = false">取消</el-button>
+                    <el-button type="primary" @click="saveAsset">保存</el-button>
+                  </span>
+                </el-dialog>
+                <el-dialog title="删除确认" :visible.sync="deleteDialog.visible">
+                  <p>确认删除 {{ deleteDialog.target?.name }} 吗？</p>
+                  <span slot="footer" class="dialog-footer">
+                    <el-button @click="deleteDialog.visible = false">取消</el-button>
+                    <el-button type="danger" @click="deleteAsset">删除</el-button>
+                  </span>
+                </el-dialog>
+                <el-dialog title="发布进度" :visible.sync="publishDialog.visible" :close-on-click-modal="false">
+                  <div>正在发布：{{ publishDialog.target?.name }}</div>
+                  <el-progress :percentage="publishDialog.progress"></el-progress>
+                </el-dialog>
+              </div>
+
+              <div v-else-if="activeModule === '空间分析'">
+                <div class="analysis-shell">
+                  <div class="analysis-left">
+                    <el-card class="panel-card">
+                      <div class="panel-title">
+                        <i class="fa-solid fa-filter"></i>
+                        分析参数
+                      </div>
+                      <el-form label-width="100px">
+                        <el-form-item label="分析类型">
+                          <el-select v-model="analysisForm.type" placeholder="选择类型">
+                            <el-option label="拥堵趋势" value="拥堵趋势"></el-option>
+                            <el-option label="疏散评估" value="疏散评估"></el-option>
+                            <el-option label="关联关系" value="关联关系"></el-option>
+                          </el-select>
+                        </el-form-item>
+                        <el-form-item label="时间范围">
+                          <el-slider v-model="analysisForm.range" range :min="0" :max="24"></el-slider>
+                        </el-form-item>
+                        <el-form-item label="分析区域">
+                          <el-select v-model="analysisForm.area" multiple placeholder="选择区域">
+                            <el-option v-for="area in analysisAreas" :key="area" :label="area" :value="area"></el-option>
+                          </el-select>
+                        </el-form-item>
+                        <div class="analysis-actions">
+                          <el-button type="primary" @click="runAnalysis">执行分析</el-button>
+                          <el-button @click="exportReport">导出报告</el-button>
+                        </div>
+                      </el-form>
+                    </el-card>
+                    <el-card class="panel-card">
+                      <div class="panel-title">
+                        <i class="fa-solid fa-chart-line"></i>
+                        亮点指标
+                      </div>
+                      <div class="analysis-highlights">
+                        <el-card
+                          class="analysis-highlight"
+                          v-for="highlight in analysisHighlights"
+                          :key="highlight.label"
+                        >
+                          <div class="highlight-label">{{ highlight.label }}</div>
+                          <div class="highlight-value">{{ highlight.value }}</div>
+                          <div class="highlight-change">{{ highlight.change }}</div>
+                        </el-card>
+                      </div>
+                    </el-card>
+                  </div>
+                  <div class="analysis-right">
+                    <el-card class="analysis-chart-card">
+                      <div class="chart-header">
+                        <span>数据可视化</span>
+                        <el-button size="mini" type="text" @click="runAnalysis">刷新</el-button>
+                      </div>
+                      <div v-if="analysisBusy" class="analysis-overlay">
+                        <i class="el-icon-loading"></i>
+                        正在执行分析...
+                      </div>
+                    <div ref="barChart" class="chart"></div>
+                    <div ref="lineChart" class="chart"></div>
+                    <div class="analysis-visual-detail">
+                      <div class="detail-header">
+                        <span>区域态势</span>
+                        <el-button size="mini" type="text" @click="runAnalysis">实时刷新</el-button>
+                      </div>
+                      <div class="detail-body">
+                        <div class="detail-row" v-for="region in regionSummary" :key="region.name">
+                          <div>
+                            <div class="detail-name">{{ region.name }}</div>
+                            <div class="detail-desc">{{ region.detail }}</div>
+                          </div>
+                          <div class="detail-values">
+                            <span class="detail-value">{{ region.congestion }}</span>
+                            <span class="detail-status">{{ region.status }}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    </el-card>
+                    <div class="analysis-secondary">
+                      <el-card class="analysis-metric" v-for="metric in analysisMetrics" :key="metric.label">
+                        <div class="metric-label">{{ metric.label }}</div>
+                        <div class="metric-value">{{ metric.value }}</div>
+                        <div class="metric-desc">{{ metric.desc }}</div>
+                      </el-card>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div v-else-if="activeModule === '定位服务'">
+                <div class="coordinate-row">
+                  <el-card class="coord-card" v-for="coord in coordinates" :key="coord.axis">
+                    <div class="coord-label">{{ coord.axis }}</div>
+                    <div class="coord-value">{{ coord.value }}</div>
+                    <div class="coord-sub">{{ coord.suffix }}</div>
+                  </el-card>
+                  <el-card class="coord-card">
+                    <div class="coord-label">精度</div>
+                    <el-progress :percentage="accuracy"></el-progress>
+                  </el-card>
+                </div>
+                <el-card class="event-card">
+                  <div class="panel-header">
+                    <span>警报事件列表</span>
+                  </div>
+                  <div class="event-list">
+                    <div
+                      v-for="event in events"
+                      :key="event.id"
+                      class="event-row"
+                      :class="{ flash: event.id === flashingEventId }"
+                    >
+                      <span>{{ event.time }}</span>
+                      <span>{{ event.device }}</span>
+                      <span>{{ event.type }}</span>
+                    </div>
+                  </div>
+                </el-card>
+                <el-card class="map-table-card location-history-card">
+                  <div class="panel-header">
+                    <span>历史轨迹记录</span>
+                  </div>
+                  <el-table :data="locationHistory" size="mini" stripe>
+                    <el-table-column prop="time" label="时间"></el-table-column>
+                    <el-table-column prop="x" label="X 位置"></el-table-column>
+                    <el-table-column prop="y" label="Y 位置"></el-table-column>
+                    <el-table-column prop="z" label="Z 位置"></el-table-column>
+                  </el-table>
+                </el-card>
+                <el-card class="chart-panel">
+                  <div ref="historyChart" class="chart"></div>
+                </el-card>
+              </div>
+
+              <div v-else>
+                <div class="system-stats-row">
+                  <el-card class="system-stat-card" v-for="stat in systemStats" :key="stat.label">
+                    <div class="stat-label">{{ stat.label }}</div>
+                    <div class="stat-value">{{ stat.value }}</div>
+                    <div class="stat-extra">{{ stat.extra }}</div>
+                  </el-card>
+                </div>
+                <template v-if="systemView === '用户管理'">
+                  <el-card class="card-panel">
+                    <div class="panel-header">
+                      <span>用户管理</span>
+                      <el-button size="mini" type="primary" @click="openDrawer('user')">新增用户</el-button>
+                    </div>
+                    <el-table :data="systemData.users" size="mini">
+                      <el-table-column prop="id" label="编号"></el-table-column>
+                      <el-table-column prop="name" label="用户名"></el-table-column>
+                      <el-table-column prop="role" label="角色"></el-table-column>
+                      <el-table-column prop="phone" label="电话"></el-table-column>
+                      <el-table-column label="状态">
+                        <template #default="{ row }">
+                          <el-switch v-model="row.enabled" active-text="启用" inactive-text="禁用" @change="toggleUser(row)"></el-switch>
+                        </template>
+                      </el-table-column>
+                      <el-table-column label="操作">
+                        <template #default="{ row }">
+                          <el-button type="text" size="mini" @click="resetPassword(row)">重置密码</el-button>
+                        </template>
+                      </el-table-column>
+                    </el-table>
+                  </el-card>
+                </template>
+                <template v-else-if="systemView === '角色管理'">
+                  <el-card class="card-panel">
+                    <div class="panel-header">
+                      <span>角色管理</span>
+                      <el-button size="mini" type="primary" @click="openDrawer('role')">新增角色</el-button>
+                    </div>
+                    <el-table :data="systemData.roles" size="mini">
+                      <el-table-column prop="id" label="编号"></el-table-column>
+                      <el-table-column prop="name" label="角色名称"></el-table-column>
+                      <el-table-column prop="desc" label="描述"></el-table-column>
+                      <el-table-column prop="users" label="关联用户"></el-table-column>
+                    </el-table>
+                  </el-card>
+                </template>
+                <template v-else-if="systemView === '菜单管理'">
+                  <el-card class="card-panel">
+                    <div class="panel-header">
+                      <span>菜单管理</span>
+                      <el-button size="mini" type="primary" @click="openDrawer('menu')">新增菜单</el-button>
+                    </div>
+                    <el-tree :data="systemData.menus" node-key="id" highlight-current default-expand-all :props="treeProps" accordion></el-tree>
+                  </el-card>
+                </template>
+                <template v-else-if="systemView === '日志管理'">
+                  <el-card class="card-panel">
+                    <div class="panel-header">
+                      <span>日志管理</span>
+                      <el-button size="mini" @click="queryLogs">查询</el-button>
+                    </div>
+                    <div class="skeleton" v-if="logSkeleton">
+                      <div class="skeleton-row" v-for="n in 5" :key="n"></div>
+                    </div>
+                    <el-table :data="systemData.logs" size="mini" v-else>
+                      <el-table-column prop="id" label="日志ID"></el-table-column>
+                      <el-table-column prop="level" label="级别"></el-table-column>
+                      <el-table-column prop="operator" label="操作人"></el-table-column>
+                      <el-table-column prop="content" label="内容"></el-table-column>
+                    </el-table>
+                  </el-card>
+                </template>
+              </div>
+            </el-main>
+          </el-container>
+        </el-container>
+        <el-drawer title="个人中心" :visible.sync="personalDrawer" size="30%">
+          <el-form :model="profile" label-width="80px">
+            <el-form-item label="昵称">
+              <el-input v-model="profile.nickname"></el-input>
+            </el-form-item>
+            <el-form-item label="电话">
+              <el-input v-model="profile.phone"></el-input>
+            </el-form-item>
+            <el-form-item label="密码">
+              <el-input type="password" v-model="profile.password"></el-input>
+            </el-form-item>
+            <div class="analysis-actions">
+              <el-button @click="personalDrawer = false">取消</el-button>
+              <el-button type="primary" @click="saveProfile">保存</el-button>
+            </div>
+          </el-form>
+        </el-drawer>
+        <el-drawer title="新增/编辑表单" size="30%" :visible.sync="systemDrawer.visible">
+          <template v-if="systemDrawer.type === 'user'">
+            <el-form :model="systemDrawer.form">
+              <el-form-item label="用户名">
+                <el-input v-model="systemDrawer.form.name"></el-input>
+              </el-form-item>
+              <el-form-item label="角色">
+                <el-select v-model="systemDrawer.form.role">
+                  <el-option label="管理员" value="管理员"></el-option>
+                  <el-option label="维护员" value="维护员"></el-option>
+                </el-select>
+              </el-form-item>
+            </el-form>
+          </template>
+          <template v-else-if="systemDrawer.type === 'role'">
+            <el-form :model="systemDrawer.form">
+              <el-form-item label="角色名">
+                <el-input v-model="systemDrawer.form.name"></el-input>
+              </el-form-item>
+              <el-form-item label="权限">
+                <el-input v-model="systemDrawer.form.desc"></el-input>
+              </el-form-item>
+            </el-form>
+          </template>
+          <template v-else-if="systemDrawer.type === 'menu'">
+            <el-form :model="systemDrawer.form">
+              <el-form-item label="菜单名">
+                <el-input v-model="systemDrawer.form.name"></el-input>
+              </el-form-item>
+              <el-form-item label="路径">
+                <el-input v-model="systemDrawer.form.path"></el-input>
+              </el-form-item>
+            </el-form>
+          </template>
+          <div class="analysis-actions">
+            <el-button @click="systemDrawer.visible = false">取消</el-button>
+            <el-button type="primary" @click="saveSystemData">保存</el-button>
+          </div>
+        </el-drawer>
+      </div>
+    </div>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/vue@2/dist/vue.js"></script>
+  <script src="https://unpkg.com/element-ui/lib/index.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
+
