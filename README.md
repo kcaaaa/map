@@ -1,6 +1,6 @@
 # 地铁空间定位系统演示
 
-该项目为“地铁空间定位系统”演示版（POC），基于 Element UI + Vue + ECharts 构建，参照 https://kcaaaa.github.io/people-metro-admin-v2/ 的交互与深色视觉风格，覆盖六大模块与完整登录/个人中心流程，完全依据 `功能设计.md`、`功能详细设计完善.md` 与 `全局UI设计文档.md` 实现。
+该项目为“地铁空间定位系统”，基于 Element UI + Vue + ECharts 构建，覆盖六大模块与完整登录/个人中心流程，完全依据 `功能设计.md`、`功能详细设计完善.md` 与 `全局UI设计文档.md` 实现。
 
 ## 运行方式
 1. 启动本地静态服务（如 `python -m http.server 8000`），访问 `http://localhost:8000/demo/index.html` 直接进入后台展示，无需登录。
@@ -39,4 +39,5 @@ demo/
   |- 系统说明文档.md
   |- 总体需求文档.md
 ```
+
 
